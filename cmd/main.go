@@ -1,31 +1,81 @@
 package main
 
 import (
-	"fmt"
+	"context"
 	"log"
+
+	"os"
+
+	"github.com/wuonhai/whai/internal/engine"
+	"github.com/wuonhai/whai/internal/schema"
 )
 
+// ==========================================
+// 1. Mock LLM Provider
+// ==========================================
+
+type mockProvider struct {
+	turn int
+}
+
+func (m *mockProvider) Generate(ctx context.Context, messages []schema.Message, availableTools []schema.ToolDefinition) (*schema.Message, error) {
+	m.turn++
+
+	// first turn, mock a bash execution request
+	if m.turn == 1 {
+		return &schema.Message{
+			Role:    schema.RoleAssistant,
+			Content: "Let me hava a look what files are in the current directory.",
+			ToolCalls: []schema.ToolCall{
+				{
+					ID:        "call_123",
+					Name:      "bash",
+					Arguments: []byte(`{"command": "ls -la"}`),
+				},
+			},
+		}, nil
+	}
+
+	return &schema.Message{
+		Role:    schema.RoleAssistant,
+		Content: "Look the file list, include main.go, task completed",
+	}, nil
+}
+
+// ==========================================
+// 2. Mock Tool Registry
+// ==========================================
+
+type mockRegistry struct{}
+
+func (m *mockRegistry) GetAvailableTools() []schema.ToolDefinition {
+	return nil
+}
+
+func (m *mockRegistry) Execute(ctx context.Context, toolCall schema.ToolCall) schema.ToolResult {
+	return schema.ToolResult{
+		ToolCallID: toolCall.ID,
+		Output:     "-rw-r--r--  1 user group  234 Oct 24 10:00 main.go\n",
+		IsError:    false,
+	}
+}
+
+// ==========================================
+// 3. assembly and run the engine
+// ==========================================
+
 func main() {
-	fmt.Printf("🚀 欢迎来到 go-tiny-claw 引擎启动序列")
 
-	// TODO: 1. 初始化模型 Provider (大脑)
-	// provider := provider.NewClaudeProvider(...)
+	workDir, _ := os.Getwd()
 
-	// TODO: 2. 初始化 Tool Registry (手脚)
-	// registry := tools.NewRegistry()
-	// registry.Register(tools.NewBashTool())
+	provider := &mockProvider{}
+	registry := &mockRegistry{}
 
-	// TODO: 3. 初始化上下文管理器 (内存管理器)
-	// ctxManager := context.NewManager(...)
+	eng := engine.NewAgentEngine(provider, registry, workDir)
 
-	// TODO: 4. 组装并启动核心 Engine (操作系统心脏)
-	// engine := engine.NewAgentEngine(provider, registry, ctxManager)
+	err := eng.Run(context.Background(), "帮我检查一下当前目录的文件")
+	if err != nil {
+		log.Fatal("Engine Crash: &v", err)
+	}
 
-	// fmt.Println("开始执行任务...")
-	// err := engine.Run("帮我检查一下当前目录下的文件并输出一个 README.md 大纲")
-	// if err != nil {
-	//  log.Fatalf("引擎运行崩溃: %v", err)
-	// }
-
-	log.Println("架构蓝图搭建完毕，等待各核心模块注入！")
 }
